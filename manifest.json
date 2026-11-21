@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/omarchy/omarchy/main/schemas/plugin.json",
+  "schemaVersion": 1,
+  "id": "shwetankg07.turbine",
+  "name": "Turbine",
+  "version": "0.2.0",
+  "author": "shwetankg07",
+  "license": "MIT",
+  "description": "Acer Predator fan and power-mode control through the Linuwu-Sense driver: both fans as live cluster dials, Auto, Max or Custom speeds, and the Eco, Quiet, Balanced, Performance and Turbo modes from the bar. Ships a `fan` command for the terminal.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Turbine",
+    "description": "The power mode's icon, lit while the fans are forced. Left click opens the dials, power modes and fan modes; right click flips between Auto and Max.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "maxRpm": 6000
+    },
+    "schema": [
+      {
+        "key": "maxRpm",
+        "type": "integer",
+        "label": "Full-scale RPM",
+        "min": 2000,
+        "max": 12000,
+        "step": 100,
+        "defaultValue": 6000,
+        "description": "The RPM at the end of each dial. Set it to what `fan` reports in Max mode so a full arc means flat out."
+      }
+    ]
+  }
+}
