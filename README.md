@@ -9,11 +9,11 @@ It talks to the fans through the [Linuwu-Sense](https://github.com/0x7375646F/Li
 ## Install
 
 ```bash
-git clone https://github.com/shwetankg07/turbine ~/.config/omarchy/plugins/shwetankg07.turbine
+omarchy plugin add https://github.com/shwetankg07/turbine --enable
 ln -s ~/.config/omarchy/plugins/shwetankg07.turbine/fan ~/.local/bin/fan
 ```
 
-Then add Turbine to your bar.
+The second line is optional. It puts the `fan` command on your PATH.
 
 Fan speeds need you in the `linuwu_sense` group. Power modes write a root-only kernel file, so give it the same group once:
 
@@ -21,6 +21,16 @@ Fan speeds need you in the `linuwu_sense` group. Power modes write a root-only k
 echo 'z /sys/firmware/acpi/platform_profile 0664 root linuwu_sense' | sudo tee /etc/tmpfiles.d/turbine.conf
 sudo systemd-tmpfiles --create /etc/tmpfiles.d/turbine.conf
 ```
+
+## Remove
+
+```bash
+omarchy plugin remove shwetankg07.turbine
+rm -f ~/.local/bin/fan
+sudo rm -f /etc/tmpfiles.d/turbine.conf
+```
+
+The kernel file keeps its group until the next reboot.
 
 ## The `fan` command
 
