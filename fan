@@ -17,12 +17,13 @@
 #   echo 'z /sys/firmware/acpi/platform_profile 0664 root linuwu_sense' | sudo tee /etc/tmpfiles.d/turbine.conf
 #   sudo systemd-tmpfiles --create /etc/tmpfiles.d/turbine.conf
 #
-# FAN_SYSFS and FAN_PROFILE point it at a fake device for the tests, and FAN_QUIET=1
+# FAN_SYSFS, FAN_PROFILE and FAN_PCI point it at a fake device for the tests, and FAN_QUIET=1
 # skips telling the bar, for when the bar itself is asking.
 set -uo pipefail
 
 dev=${FAN_SYSFS:-/sys/devices/platform/acer-wmi}
 prof=${FAN_PROFILE:-/sys/firmware/acpi/platform_profile}
+pci=${FAN_PCI:-/sys/bus/pci/devices}
 ctl=
 for d in predator_sense nitro_sense; do
   [[ -e $dev/$d/fan_speed ]] && { ctl=$dev/$d/fan_speed; break; }
@@ -40,11 +41,23 @@ num() {
   v=$(cat "$1" 2>/dev/null) && [[ $v =~ ^-?[0-9]+$ ]] && echo "$v" || echo -1
 }
 
-# hwmon temperatures are millidegrees; 0 means the sensor is off (the dGPU asleep).
+# hwmon temperatures are millidegrees; 0 means the sensor is off.
 temp() {
   local v
   v=$(num "$1")
   (( v > 0 )) && echo $(( (v + 500) / 1000 )) || echo "$v"
+}
+
+# The NVIDIA dGPU is asleep when the kernel has runtime-suspended it. A machine
+# without one falls back to its temperature sensor reading 0.
+gpu_asleep() {
+  local d
+  for d in "$pci"/*; do
+    [[ $(cat "$d/vendor" 2>/dev/null) == 0x10de && $(cat "$d/class" 2>/dev/null) == 0x03* ]] || continue
+    [[ $(cat "$d/power/runtime_status" 2>/dev/null) == suspended ]] && echo true || echo false
+    return
+  done
+  (( $1 == 0 )) && echo true || echo false
 }
 
 share() { (( $1 == 0 )) && echo auto || echo "$1%"; }
@@ -83,21 +96,21 @@ status() {
   [[ $c == 0 && $g == 0 ]] && mode=auto
   [[ $c == 100 && $g == 100 ]] && mode=max
 
-  local cr gr ct gt st p
+  local cr gr ct gt st p asleep
   cr=$(num "$hw/fan1_input"); gr=$(num "$hw/fan2_input")
   ct=$(temp "$hw/temp1_input"); gt=$(temp "$hw/temp2_input"); st=$(temp "$hw/temp3_input")
-  p=$(profile)
+  p=$(profile); asleep=$(gpu_asleep "$gt")
 
   if [[ $1 == json ]]; then
     # p only ever holds one of the fixed names above, so it is safe inside the quotes.
-    printf '{"ok":true,"mode":"%s","profile":"%s","cpu":%d,"gpu":%d,"cpuRpm":%d,"gpuRpm":%d,"cpuTemp":%d,"gpuTemp":%d,"sysTemp":%d}\n' \
-      "$mode" "$p" "$c" "$g" "$cr" "$gr" "$ct" "$gt" "$st"
+    printf '{"ok":true,"mode":"%s","profile":"%s","cpu":%d,"gpu":%d,"cpuRpm":%d,"gpuRpm":%d,"cpuTemp":%d,"gpuTemp":%d,"sysTemp":%d,"gpuAsleep":%s}\n' \
+      "$mode" "$p" "$c" "$g" "$cr" "$gr" "$ct" "$gt" "$st" "$asleep"
     return
   fi
 
   local pct="" gpunote="${gt}°C"
   [[ $mode == custom ]] && pct=" (cpu $(share "$c"), gpu $(share "$g"))"
-  (( gt == 0 )) && gpunote="asleep"
+  [[ $asleep == true ]] && gpunote="asleep"
   [[ -n $p ]] && printf 'mode %s\n' "$p"
   printf 'fans %s%s\n' "$mode" "$pct"
   printf '  cpu  %5s rpm  %s°C\n' "$cr" "$ct"

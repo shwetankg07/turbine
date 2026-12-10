@@ -46,7 +46,7 @@ Panel {
 
   // The last good reading, in the script's terms: -1 is "not reported", and an empty
   // profile is a power mode the kernel didn't name.
-  property var fans: ({ ok: false, mode: "auto", profile: "", cpu: 0, gpu: 0, cpuRpm: -1, gpuRpm: -1, cpuTemp: -1, gpuTemp: -1, sysTemp: -1 })
+  property var fans: ({ ok: false, mode: "auto", profile: "", cpu: 0, gpu: 0, cpuRpm: -1, gpuRpm: -1, cpuTemp: -1, gpuTemp: -1, sysTemp: -1, gpuAsleep: false })
   property bool loaded: false
   property string readProblem: ""
   property string actionProblem: ""
@@ -76,7 +76,7 @@ Panel {
     return isFinite(n) ? Math.max(2000, Math.min(12000, n)) : 6000
   }
   readonly property bool forced: fans.ok && fans.mode !== "auto"
-  readonly property bool gpuAsleep: fans.ok && fans.gpuTemp === 0
+  readonly property bool gpuAsleep: fans.ok && fans.gpuAsleep === true
 
   function share(v) { return v === 0 ? "auto" : v + "%" }
 
@@ -119,7 +119,8 @@ Panel {
     var clean = {
       ok: true,
       mode: ["auto", "max", "custom"].indexOf(next.mode) >= 0 ? next.mode : "custom",
-      profile: profileIds.indexOf(next.profile) >= 0 ? next.profile : ""
+      profile: profileIds.indexOf(next.profile) >= 0 ? next.profile : "",
+      gpuAsleep: next.gpuAsleep === true
     }
     var keys = ["cpu", "gpu", "cpuRpm", "gpuRpm", "cpuTemp", "gpuTemp", "sysTemp"]
     for (var i = 0; i < keys.length; i++) {

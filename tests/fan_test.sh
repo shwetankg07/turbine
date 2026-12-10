@@ -13,15 +13,21 @@ printf '%s\n' 56400 > "$dev/hwmon/hwmon7/temp1_input"
 printf '%s\n' 0 > "$dev/hwmon/hwmon7/temp2_input"
 printf '%s\n' 43000 > "$dev/hwmon/hwmon7/temp3_input"
 echo performance > "$dev/platform_profile"
+# A fake NVIDIA dGPU (display class) and its audio function (not a GPU).
+mkdir -p "$dev/pci/0000:01:00.0/power" "$dev/pci/0000:01:00.1/power"
+echo 0x10de > "$dev/pci/0000:01:00.0/vendor"; echo 0x030000 > "$dev/pci/0000:01:00.0/class"
+echo 0x10de > "$dev/pci/0000:01:00.1/vendor"; echo 0x040300 > "$dev/pci/0000:01:00.1/class"
+echo active > "$dev/pci/0000:01:00.1/power/runtime_status"
+echo suspended > "$dev/pci/0000:01:00.0/power/runtime_status"
 
-export FAN_SYSFS=$dev FAN_PROFILE=$dev/platform_profile FAN_QUIET=1
+export FAN_SYSFS=$dev FAN_PROFILE=$dev/platform_profile FAN_PCI=$dev/pci FAN_QUIET=1
 fails=0
 check() { # check <name> <expected> <actual>
   if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: wanted [$2] got [$3]"; fails=$((fails + 1)); fi
 }
 written() { cat "$dev/nitro_sense/fan_speed"; }
 
-check "json auto" '{"ok":true,"mode":"auto","profile":"turbo","cpu":0,"gpu":0,"cpuRpm":1916,"gpuRpm":1893,"cpuTemp":56,"gpuTemp":0,"sysTemp":43}' "$("$fan" --json)"
+check "json auto" '{"ok":true,"mode":"auto","profile":"turbo","cpu":0,"gpu":0,"cpuRpm":1916,"gpuRpm":1893,"cpuTemp":56,"gpuTemp":0,"sysTemp":43,"gpuAsleep":true}' "$("$fan" --json)"
 "$fan" --json | python3 -I -c 'import json,sys; json.loads(sys.stdin.read())' && check "json parses" 0 0 || check "json parses" 0 1
 
 "$fan" max >/dev/null;    check "max writes 100,100" 100,100 "$(written)"
@@ -89,6 +95,19 @@ check "no platform profile json is empty" "" "$(FAN_PROFILE=$dev/nope "$fan" --j
 
 FAN_SYSFS=$dev/missing "$fan" --json >/dev/null 2>&1; check "no driver fails" 1 $?
 check "no driver json" false "$(FAN_SYSFS=$dev/missing "$fan" --json 2>/dev/null | python3 -I -c 'import json,sys; print(str(json.load(sys.stdin)["ok"]).lower())')"
+
+# Sleep comes from the kernel's runtime PM state, not from the temperature.
+asleep() { "$fan" --json | python3 -I -c 'import json,sys; print(str(json.load(sys.stdin)["gpuAsleep"]).lower())'; }
+echo active > "$dev/pci/0000:01:00.0/power/runtime_status"
+check "awake dGPU reading 0 is not asleep" false "$(asleep)"
+check "awake dGPU text shows a temperature" "0°C" "$("$fan" | awk '/^  gpu/{print $NF}')"
+printf '%s\n' 61000 > "$dev/hwmon/hwmon7/temp2_input"
+echo suspended > "$dev/pci/0000:01:00.0/power/runtime_status"
+check "suspended dGPU is asleep" true "$(asleep)"
+check "suspended dGPU text says asleep" asleep "$("$fan" | awk '/^  gpu/{print $NF}')"
+check "no dGPU, warm sensor is awake" false "$(FAN_PCI=$dev/nope asleep)"
+printf '%s\n' 0 > "$dev/hwmon/hwmon7/temp2_input"
+check "no dGPU, sensor at 0 is asleep" true "$(FAN_PCI=$dev/nope asleep)"
 
 rm "$dev/hwmon/hwmon7/fan1_input"
 check "missing sensor is -1, not 0" -1 "$("$fan" --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["cpuRpm"])')"
